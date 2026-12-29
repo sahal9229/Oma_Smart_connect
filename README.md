@@ -1,168 +1,222 @@
-# Omarchy Connect
+<div align="center">
 
-A native, lightweight, dark-mode **Smart Connect** alternative written in **Rust** specifically for **Omarchy (Arch Linux + Hyprland + Wayland)**, paired with a minimal Android companion integration skeleton.
+<img src="packaging/dev.smartconnect.Linux.png" alt="Smart Connect for Linux: Motorola Ready For companion app icon" width="96" height="96">
 
-> **Lightweight-laptop build philosophy:** No heavy local compilation required. GitHub Actions compiles, tests, and packages release binaries for `x86_64-unknown-linux-gnu` automatically on every push and `v*` tag.
+# Smart Connect for Linux
 
----
+Unofficial Motorola Smart Connect and Ready For desktop companion for Linux (Wayland and X11), written in Rust and GTK4. Pair your phone with the stock Motorola app, without root, ADB, or extra Android apps.
 
-## Architecture
+[![GitHub Stars](https://img.shields.io/github/stars/Lalitmukesh69/smartconnect-Linux?style=flat-square&logo=github)](https://github.com/Lalitmukesh69/smartconnect-Linux/stargazers)
+[![GitHub Release](https://img.shields.io/github/v/release/Lalitmukesh69/smartconnect-Linux?style=flat-square&color=blue)](https://github.com/Lalitmukesh69/smartconnect-Linux/releases)
+[![Installation Guide](https://img.shields.io/badge/Docs-Installation%20Website-0066cc?style=flat-square&logo=safari&logoColor=white)](https://lalitmukesh69.github.io/smartconnect-Linux/)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL%20v3-blue.svg?style=flat-square)](LICENSE)
+[![Platform: Linux](https://img.shields.io/badge/Platform-Linux%20%7C%20Wayland-informational?style=flat-square)](docs/requirements.md)
+[![Rust](https://img.shields.io/badge/Built%20with-Rust%20%7C%20GTK4-orange.svg?style=flat-square)](Cargo.toml)
 
-```text
-┌───────────────────────────┐        QUIC / mTLS 1.3 (UDP 53318)       ┌──────────────────────────┐
-│   Omarchy Linux Host      │◄────────────────────────────────────────►│    Android Companion     │
-│                           │        mDNS: _omarchy-connect._udp.      │   (Kotlin skeleton /     │
-│  omarchy-connect (UI)     │                                          │    future cargo-ndk)     │
-│  eframe + egui (Wayland)  │        USB / Wi-Fi ADB (optional)        │                          │
-│         ▲                 │◄────────────────────────────────────────►│  NotificationListener    │
-│         │ Unix socket     │        scrcpy + v4l2loopback             │  SmsReceiver             │
-│         ▼ (0600)          │                                          │  ShareActivity           │
-│  omarchy-connectd         │                                          └──────────────────────────┘
-│  • mDNS-SD announce/browse│
-│  • TOFU + 6-digit SAS     │   Local integrations:
-│  • wl-copy / wl-paste     │   • D-Bus: org.omarchy.Connect1
-│  • File transfer (SHA-256)│   • Notifications: notify-rust / notify-send
-│  • Session lock           │   • Lock: loginctl lock-session / hyprlock
-└───────────────────────────┘   • Media: playerctl / wpctl
+</div>
+
+<p align="center">
+  <img src="Media/main%20smart%20connect%200.3.0.gif" width="840" alt="Smart Connect for Linux walkthrough: Phone telemetry, Apps, Display, Webcam, Files, Notifications, and Settings">
+</p>
+
+Smart Connect for Linux connects directly to Motorola's stock **Smart Connect** app (formerly **Ready For**) over local Wi-Fi and Bluetooth LE. Your phone recognizes your Linux desktop the same way it recognizes Motorola's official Windows companion, giving Motorola owners a dedicated alternative on Linux beyond basic notification relays.
+
+Follow the interactive [installation website](https://lalitmukesh69.github.io/smartconnect-Linux/) to install from source across Fedora, Ubuntu, Debian, and Arch Linux, or grab the prebuilt **v0.6.0** standalone `smartconnect-gui` (plus **Flatpak** and **Arch Linux** `.pkg.tar.zst` packages built from the same codebase) from [GitHub Releases](https://github.com/Lalitmukesh69/smartconnect-Linux/releases/latest).
+
+## Features
+
+<p align="center">
+  <img src="Media/paring%20demo%20smartconnect%20for%20linux%200.3.0.gif" width="840" alt="Smart Connect for Linux pairing and auto-connect demo with the native Motorola Smart Connect app">
+</p>
+
+- **Works with Motorola's native Smart Connect app right away**: Pair via QR code directly with the stock Motorola Smart Connect (formerly Ready For) Android app over local Wi-Fi and Bluetooth LE, with automatic reconnect and no root, ADB, or extra Android apps required.
+
+<p align="center">
+  <img src="Media/smart%20connect%20for%20linux%20app%20streaming%20demo.gif" width="840" alt="Screen mirroring and individual Android app streaming demo in Smart Connect for Linux">
+</p>
+
+- **Screen mirroring and individual app streaming**: Stream your full Android screen or run individual phone apps in separate Linux desktop windows over low-latency WebRTC H.264, with mouse and keyboard input.
+
+<p align="center">
+  <img src="Media/Wireless%20second%20monitor%200.3.0.gif" width="840" alt="Wireless second monitor demo in Smart Connect for Linux">
+</p>
+
+- **Wireless second monitor**: Extend or duplicate your Linux desktop onto your phone or tablet on GNOME, KDE Plasma, Hyprland, sway, or niri, with touch input and an on-screen keyboard.
+- **Cast to TV (Miracast)**: Wirelessly mirror your PC screen to a Miracast TV via **GNOME Network Displays** from the *Display* tab or `Ctrl+K`, with automatic Wi-Fi P2P conflict checks to protect active phone connections across native, Flathub Flatpak, and Flatpak sandbox installs.
+
+<p align="center">
+  <img src="Media/Cross%20Control%20(mouse%20and%20keyboard%20sharing)%200.3.0.gif" width="840" alt="Cross Control mouse and keyboard sharing demo in Smart Connect for Linux">
+</p>
+
+- **Cross Control (mouse and keyboard sharing)**: Push your cursor past a chosen monitor edge to control and type directly on your phone.
+
+<p align="center">
+  <img src="Media/webcam%20demo%200.3.0.gif" width="840" alt="Phone camera as Linux webcam demo in Smart Connect for Linux">
+</p>
+
+- **Phone camera as Linux webcam**: Expose your phone's front or rear camera (with live lens switch, torch, and zoom) as a native PipeWire camera node or a `v4l2loopback` virtual camera (`/dev/video*`) for Zoom, Meet, Teams, Slack, browsers, and OBS, from the *Webcam* tab (`Ctrl+6`) or Noctalia tile.
+
+<p align="center">
+  <img src="Media/Phone%20storage%20mount%20and%20PC%20folder%20sharing%200.3.0.gif" width="840" alt="Phone storage mount and PC folder sharing demo in Smart Connect for Linux">
+</p>
+
+- **Phone storage mount and PC folder sharing**: Mount `/sdcard` into your Linux file manager at `~/Phone` over FUSE (`smartconnect-files`), and share local PC directories back to your phone.
+
+<p align="center">
+  <img src="Media/Notifications%20and%20quick%20reply%200.3.0.gif" width="840" alt="Notifications and quick reply demo in Smart Connect for Linux">
+</p>
+
+- **Notifications and quick reply**: Mirror phone notifications to FreeDesktop notification daemons with inline text replies, action buttons (*Mark as read*, *Archive*, *Pause*), and per-app mute.
+- **Two-way clipboard sync**: Sync plain text between Linux (`wl-clipboard` or GNOME Xwayland) and Android while skipping password-manager entries.
+
+<p align="center">
+  <img src="Media/Native%20desktop%20app%20and%20tray%20integration%20demo%200.3.0.gif" width="840" alt="Native desktop app and StatusNotifierItem tray telemetry demo in Smart Connect for Linux">
+</p>
+
+- **Native desktop app and tray integration**: GTK4 / libadwaita app with automatic System / Day / Night themes, a 4-column phone app grid, `Ctrl+K` Command Palette, live StatusNotifierItem tray tooltip telemetry (connection status, battery, charging, Wi-Fi, cellular signal, Bluetooth), low-RAM background tray mode (`~45.8 MiB` RSS with full window teardown on hide), built-in GitHub release updater, and an optional [Noctalia Shell plugin](docs/installation.md#noctalia-plugin).
+
+## Feature Status & Compatibility
+
+Key: ✅ verified on a physical Motorola phone · 🟡 implemented and unit/mock tested, awaiting phone verification · ❌ protocol analyzed, pending implementation. Full breakdown in [Feature Status & Compatibility](docs/feature-status.md).
+
+| Area | Capabilities | Status | Notes |
+|---|---|---|---|
+| **Pairing & Reconnect** | QR code pairing, auto-reconnect, Bluetooth LE wake | ✅ | No root, ADB, or phone-side mods required |
+| **Screen & App Streaming** | Full-screen mirror, individual app windows, high-res icons | ✅ | H.264 over WebRTC (`smartconnect-mirror`); deferred idle init; dynamic resize 🟡 |
+| **Wireless Second Display** | Extend/duplicate desktop to phone, scaling, touch & OSK | ✅ | Tested on GNOME, Hyprland, niri (`vkms`); KDE & sway 🟡 |
+| **Cast to TV (Miracast)** | Send PC screen to Miracast TV via GNOME Network Displays, Wi-Fi P2P checks | 🟡 | Supports native binary, Flathub Flatpak & Flatpak host-spawn; TV hardware check pending |
+| **Cross Control** | Edge-triggered mouse and keyboard sharing | ✅ | Wayland layer-shell (`1×1` `wp_viewporter` grab) & InputCapture portal (GNOME) |
+| **Phone Webcam** | PipeWire node & `v4l2loopback`, camera flip, GTK/Noctalia UI | ✅ | Core streaming + flip verified on phone; UI controls & profiles 🟡 |
+| **Files & Storage** | Mount `/sdcard` at `~/Phone`, share PC folder to phone | ✅ | NFSv3 over mutual TLS (`smartconnect-files`) + `FORGET` eviction; CLI push/pull ❌ |
+| **Notifications & Clipboard** | Desktop notifications, quick reply, two-way text clipboard | ✅ | Remote actions, per-app mute, tmpfs icon cleanup, and SMS API 🟡 |
+| **Linux Desktop App** | GTK4 / libadwaita UI, System/Day/Night theme, `Ctrl+K` palette, tray telemetry | ✅ | Includes in-app GitHub release updater and hide-to-tray memory teardown |
+
+### Supported Environments
+
+- **Packages & Distributions**: Prebuilt **v0.6.0** standalone `smartconnect-gui`, **Flatpak** (`Smart_Connect-0.5.0-x86_64.flatpak` on `org.gnome.Platform//50` with host wrappers & `fusermount3` FUSE parity) and **Arch Linux** (`.pkg.tar.zst` and `0.6.0` AUR metadata), **v0.4.0** **Fedora** (`.rpm` and offline COPR `.src.rpm`), plus the recommended source installer (Fedora, Ubuntu, Debian, Arch) and local `.deb`/`.AppImage` build scripts.
+- **Compositors & Desktops**: GNOME 46+, KDE Plasma 6+, Hyprland, sway, and niri (with `vkms` for virtual displays and built-in PipeWire camera support for webcam).
+- **Phones**: Tested with Motorola Edge 50 series and Edge 60 Stylus running stock Smart Connect (09.0.3+), and compatible with Motorola phones that ship stock Smart Connect or Ready For.
+
+## Quick Start & Installation
+
+> **Recommended:** Install from source using `./packaging/install.sh --enable` below (or the interactive [installation website](https://lalitmukesh69.github.io/smartconnect-Linux/)). Prebuilt **v0.6.0** standalone `smartconnect-gui` plus updated **Flatpak** and **Arch Linux (`.pkg.tar.zst`)** packages are staged in `dist/` for [GitHub Releases](https://github.com/Lalitmukesh69/smartconnect-Linux/releases/tag/v0.6.0); Fedora RPM/COPR SRPM remains at `v0.4.0`.
+
+### 1. Arch Linux Prebuilt Package (`0.5.0` binary from `v0.6.0` drop)
+
+- **Arch Linux (`.pkg.tar.zst` / AUR):**
+  ```sh
+  curl -fsSLO https://github.com/Lalitmukesh69/smartconnect-Linux/releases/download/v0.6.0/smartconnect-linux-0.5.0-1-x86_64.pkg.tar.zst
+  echo "12934c6ca5f163e39725d562db4175abb17703cff92de94d2df6c0b47566da7e  smartconnect-linux-0.5.0-1-x86_64.pkg.tar.zst" | sha256sum -c -
+  sudo pacman -U ./smartconnect-linux-0.5.0-1-x86_64.pkg.tar.zst
+  systemctl --user enable --now smartconnectd
+  ```
+  AUR recipes (`smartconnect-linux` and `smartconnect-linux-git`) live under `packaging/arch/aur/`.
+
+### 2. Flatpak Bundle (`0.5.0` binary from `v0.6.0` drop) & Fedora RPM (`v0.4.0`)
+
+Smart Connect also ships a self-contained **Flatpak** (`dev.smartconnect.Linux`, `org.gnome.Platform//50`) bundling `wl-clipboard`, `avahi` tools (`gdbm`), `xkbcli`, Bluetooth access, Flathub `--runtime-repo`, and host-tool + `fusermount3` wrappers so **Gallery**, **Phone storage mount**, **Hotspot**, **PC Lock**, **firewall setup**, **Start at login**, and **Cast to TV** work seamlessly:
+
+```sh
+curl -fsSLO https://github.com/Lalitmukesh69/smartconnect-Linux/releases/download/v0.6.0/Smart_Connect-0.5.0-x86_64.flatpak
+echo "21a7962d5037fe406bda0f0338ba0833c74d5c2c9479317aae9d9145ab12c826  Smart_Connect-0.5.0-x86_64.flatpak" | sha256sum -c -
+flatpak install --user ./Smart_Connect-0.5.0-x86_64.flatpak
+flatpak run dev.smartconnect.Linux
 ```
 
-### Workspace Layout
+Open TCP port `52020` and mDNS (`5353/udp`) in your host firewall so your phone can discover and connect to the Flatpak session. See [docs/installation.md#flatpak](docs/installation.md#flatpak) for Flatpak sandbox capabilities and caveats (wlroots/niri `wp_security_context_manager_v1` Cross Control limits and `qs` quick-reply popup).
 
-```text
-omarchy-connect/
-├── Cargo.toml                     # Workspace manifest (release tuned: thin LTO, strip, opt-level = "s")
-├── .github/workflows/build.yml    # CI: fmt, check, clippy, test, release build, artifact & tag release
-├── crates/
-│   ├── core/                      # Wire protocol, framing, ECDSA P-256 identity, SAS pairing, mDNS, QUIC/mTLS, IPC
-│   ├── daemon/                    # omarchy-connectd: systemd --user daemon, CLI, Wayland clipboard, D-Bus, lock
-│   ├── media/                     # scrcpy wrapper, v4l2loopback webcam helper, streaming SHA-256 file transfer
-│   └── ui/                        # omarchy-connect: dark-mode Wayland UI (eframe/glow) with live Omarchy colors.toml
-├── android/
-│   ├── PROTOCOL.md                # Exact wire specification matching crates/core
-│   ├── README.md                  # Companion setup & cargo-ndk roadmap
-│   └── app/src/main/              # AndroidManifest.xml + Kotlin skeleton (NsdManager, SAS, Notif/SMS/Share)
-├── packaging/
-│   ├── omarchy-connect.service    # Hardened systemd --user unit
-│   ├── omarchy-connect.desktop    # Hyprland/Wayland app launcher entry
-│   └── install.sh                 # Installs prebuilt release bundle into ~/.local/
-└── README.md
-```
+- **Fedora 44 RPM (`v0.4.0`):**
+  ```sh
+  curl -fsSLO https://github.com/Lalitmukesh69/smartconnect-Linux/releases/download/v0.4.0/smartconnect-linux-0.4.0-1.fc44.x86_64.rpm
+  echo "adfc8fe20b846d74bbbc4b89af12cf2e2fa34586f8f1ffd68c5972f21401fb51  smartconnect-linux-0.4.0-1.fc44.x86_64.rpm" | sha256sum -c -
+  sudo dnf install ./smartconnect-linux-0.4.0-1.fc44.x86_64.rpm
+  systemctl --user enable --now smartconnectd
+  ```
 
----
+### 3. Install from Source (Fedora, Ubuntu, Debian, Arch)
 
-## Building via GitHub Actions (Recommended)
+1. Install build and runtime dependencies (Rust 1.88 or newer, GTK4, libadwaita, GStreamer with WebRTC and libnice, Avahi, BlueZ, `wl-clipboard`, and `fuse3`) listed for your distribution in the [installation guide](docs/installation.md#packages) or on the [installation website](https://lalitmukesh69.github.io/smartconnect-Linux/).
+2. Enable mDNS discovery and Bluetooth:
+   ```bash
+   sudo systemctl enable --now avahi-daemon bluetooth
+   ```
+3. Clone the repository and run the installer to compile all eight workspace binaries, install them to `~/.local/bin`, add the desktop launcher, and start the `smartconnectd` user service:
+   ```bash
+   git clone https://github.com/Lalitmukesh69/smartconnect-Linux.git
+   cd smartconnect-Linux
+   ./packaging/install.sh --enable
+   ```
+4. Allow TCP port `52020` and mDNS through your firewall (and `2049/tcp` if sharing local PC folders to your phone):
+   ```bash
+   # firewalld (Fedora)
+   sudo firewall-cmd --permanent --add-port=52020/tcp
+   sudo firewall-cmd --permanent --add-service=mdns
+   sudo firewall-cmd --reload
+   ```
+   ```bash
+   # ufw (Ubuntu / Debian)
+   sudo ufw allow 52020/tcp
+   sudo ufw allow 5353/udp
+   sudo ufw reload
+   ```
 
-Do **not** run full release builds locally on low-RAM laptops.
+### 4. Build Flatpak, `.deb`, or AppImage Locally
 
-1. Push this repository to GitHub (`https://github.com/sahal9229/Oma_Smart_connect`).
-2. GitHub Actions (`.github/workflows/build.yml`) automatically runs:
-   - `cargo fmt --all -- --check` (advisory)
-   - `cargo check --workspace --all-targets --target x86_64-unknown-linux-gnu`
-   - `cargo clippy --workspace --all-targets` (advisory)
-   - `cargo test --workspace`
-   - `cargo build --release --workspace --target x86_64-unknown-linux-gnu`
-   - Packages `omarchy-connect-x86_64-unknown-linux-gnu.tar.gz` + `SHA256SUMS` as a workflow artifact.
-3. Pushing a tag like `git tag v0.1.0 && git push origin v0.1.0` also creates a **GitHub Release** with the tarball attached.
+- **Local Flatpak** (requires `flatpak-builder`, `podman`, or `docker`):
+  ```sh
+  ./packaging/flatpak/make-flatpak.sh
+  flatpak install --user dist/Smart_Connect-0.6.0-x86_64.flatpak
+  flatpak run dev.smartconnect.Linux
+  ```
+- **Local Debian / Ubuntu `.deb`** (requires `podman` or `docker`):
+  ```sh
+  ./packaging/deb/make-deb.sh
+  ```
+- **Local AppImage** (requires `docker`, or run with `DOCKER=podman`):
+  ```sh
+  ./packaging/appimage/make-appimage.sh
+  chmod +x dist/Smart_Connect-*.AppImage
+  ./dist/Smart_Connect-*.AppImage
+  ```
 
----
+## Pair Your Phone
 
-## Installation on Omarchy
+1. Open **Smart Connect for Linux** from your application launcher (or run `smartconnect-gui`) and click **Pair new phone…** to display a QR code.
+2. Open the stock **Smart Connect** app on your Motorola phone, tap **+**, choose **Scan QR code**, and scan the code on screen.
+3. Once the dialog closes, your PC and phone reconnect automatically whenever both are on the same Wi-Fi network.
 
-1. Download `omarchy-connect-x86_64-unknown-linux-gnu.tar.gz` and `SHA256SUMS` from GitHub Actions Artifacts or Releases.
-2. Verify checksum and install:
+## FAQ
 
-```bash
-sha256sum -c SHA256SUMS
-tar -xzf omarchy-connect-x86_64-unknown-linux-gnu.tar.gz
-cd omarchy-connect-x86_64-unknown-linux-gnu
-./packaging/install.sh
-systemctl --user enable --now omarchy-connect.service
-```
+- **Do I need root, an unlocked bootloader, or USB debugging (ADB)?**
+  No. Smart Connect for Linux talks directly to the unmodified Motorola Smart Connect Android app over your local network.
+- **How do I use my Motorola phone camera in browsers, Zoom, or OBS on Wayland/niri?**
+  Without `v4l2loopback`, `smartconnect-webcam` exposes a PipeWire camera node (`Phone Camera (Smart Connect)`) usable in OBS, Firefox (`media.webrtc.camera.allow-pipewire`), and Chromium (`#enable-webrtc-pipewire-camera`). Install and load `v4l2loopback` if apps like Zoom or Slack require `/dev/video*` devices. See [Webcam Setup](docs/usage.md#webcam).
+- **How does this relate to Motorola Ready For?**
+  Motorola rebranded Ready For to Smart Connect. This project implements that companion protocol natively on Linux.
 
-3. Optional runtime packages on Omarchy (for mirroring & phone-as-webcam):
+## Documentation
 
-```bash
-# Required for screen mirroring & Android camera webcam bridge
-sudo pacman -S scrcpy android-tools
+- [Release notes (`v0.6.0`)](docs/releases/v0.6.0.md): In-app Gallery & media viewer, Files & storage Settings tab, Flatpak host/FUSE parity, Arch runtime defaults, and checksums.
+- [Release notes (`v0.5.0`)](docs/releases/v0.5.0.md): Wired zero-BLE USB connectivity, transport-aware failover, helper alignment, clean GUI shutdown, and checksums.
+- [Release notes (`v0.4.0`)](docs/releases/v0.4.0.md): Cast to TV details, RAM Before vs After benchmarks, bug fixes, and checksums.
+- [Installation guide](docs/installation.md): Arch, Fedora, Ubuntu, Debian, and Flatpak packages, systemd user unit, and firewall rules.
+- [Feature status & compatibility](docs/feature-status.md): Hardware verification matrix across phones and Wayland compositors.
+- [Requirements](docs/requirements.md): Ports, compositor backends, and optional kernel modules (`v4l2loopback`, `vkms`).
+- [User guide](docs/usage.md): Pairing, app streaming, wireless monitor, Cross Control, webcam, file sharing, and CLI reference.
+- [Architecture & components](docs/components.md): How `smartconnectd` and the helper binaries work together.
+- [Software updates](docs/updater.md): In-app GitHub release checker and atomic binary updater.
+- [Troubleshooting](docs/troubleshooting.md): Connection, mDNS, Bluetooth LE wake, firewall, and webcam fixes.
+- [Security & privacy](docs/security.md): TLS pinning, pairing keys, and log redaction.
+- [Control socket API](docs/control-socket-api.md): JSON-RPC IPC at `$XDG_RUNTIME_DIR/smartconnectd.sock`.
 
-# Optional: virtual webcam kernel module
-sudo pacman -S v4l2loopback-dkms
-sudo modprobe v4l2loopback devices=1 video_nr=10 card_label="OmarchyPhoneCam" exclusive_caps=1
+## Contributing & Community
 
-# Optional: media play/pause/next/prev control from phone
-sudo pacman -S playerctl
-```
+Contributions, device compatibility reports, and compositor test notes are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), join [GitHub Discussions](https://github.com/Lalitmukesh69/smartconnect-Linux/discussions), or review the [known issues](ISSUE.md) and [CHANGELOG.md](CHANGELOG.md).
 
-4. Firewall note: open **UDP 53318** (QUIC) and **UDP 5353** (mDNS) on your trusted home LAN profile if you run `ufw`:
+## Disclaimer
 
-```bash
-sudo ufw allow from 192.168.0.0/16 to any port 53318 proto udp comment "Omarchy Connect QUIC"
-sudo ufw allow from 192.168.0.0/16 to any port 5353 proto udp comment "Omarchy Connect mDNS"
-```
+Smart Connect for Linux is an independent, unofficial open-source project. It is not affiliated with, endorsed by, or sponsored by Motorola Mobility LLC or Lenovo. Motorola, Smart Connect, Ready For, and associated trademarks belong to their respective owners and are used only to identify compatibility.
 
----
+## License
 
-## Hyprland Integration Examples
-
-Add to your Hyprland config (`~/.config/hypr/bindings.conf` or `hyprland.conf`):
-
-```ini
-# Launch Omarchy Connect UI
-bind = SUPER SHIFT, C, exec, omarchy-connect
-
-# Lock desktop immediately via Omarchy Connect daemon
-bind = SUPER ALT, L, exec, omarchy-connectd lock
-
-# Floating, nicely sized rule for Omarchy Connect & scrcpy mirror window
-windowrulev2 = float, class:^(omarchy-connect)$
-windowrulev2 = size 1020 680, class:^(omarchy-connect)$
-windowrulev2 = center, class:^(omarchy-connect)$
-windowrulev2 = float, title:^(Omarchy Connect — Phone Screen)$
-```
-
----
-
-## CLI Usage
-
-```bash
-omarchy-connectd status
-omarchy-connectd list
-omarchy-connectd pair 192.168.1.42 --port 53318
-omarchy-connectd confirm <device_id>
-omarchy-connectd send-file <device_id> ~/Downloads/photo.jpg
-omarchy-connectd send-clipboard "hello from omarchy"
-omarchy-connectd notify <device_id> "Build finished" "GitHub Actions green"
-omarchy-connectd lock                         # lock local session
-omarchy-connectd lock --device-id <device_id> # lock paired phone
-omarchy-connectd ping <device_id>
-omarchy-connectd unpair <device_id>
-```
-
----
-
-## Security Model
-
-- **Mutual TLS 1.3 over QUIC**: both devices generate self-signed ECDSA P-256 certificates stored with `0700` dir / `0600` key permissions in `~/.local/share/omarchy-connect/identity/`.
-- **TOFU + 6-digit SAS pairing**: pairing computes a symmetric SHA-256-derived 6-digit verification code from both leaf cert fingerprints. Only the *actual TLS certificate fingerprint* is pinned in `trusted_peers.json`.
-- **Default-deny pre-pairing**: before a device is paired, `omarchy-connectd` rejects every non-pairing packet (`clipboard_update`, `notification`, `sms_incoming`, `file_offer`, `lock_command`, `share`, `media_control`).
-- **Safe file transfers**: incoming filenames are stripped of traversal paths, hidden leading dots, and control characters; written to a temporary `.part` file while hashing SHA-256 incrementally; renamed atomically only when byte count and digest match.
-- **Clipboard privacy**: `wl-paste --list-types` is checked to skip entries flagged with `x-kde-passwordManagerHint` (KeePassXC/Bitwarden).
-- **Local IPC hardening**: the Unix domain socket at `$XDG_RUNTIME_DIR/omarchy-connect.sock` is `chmod 0600`.
-
----
-
-## Roadmap
-
-- [x] Modular Rust workspace (`core`, `daemon`, `media`, `ui`)
-- [x] mDNS-SD discovery + QUIC/mTLS 1.3 transport + TOFU 6-digit SAS pairing
-- [x] Wayland clipboard sync (`wl-paste` / `wl-copy`) with loop & password-manager suppression
-- [x] Streaming SHA-256 file transfers over dedicated bidirectional QUIC streams
-- [x] D-Bus interface (`org.omarchy.Connect1`), desktop notifications, `loginctl`/`hyprlock` lock
-- [x] `scrcpy` Wayland mirroring launcher & `v4l2loopback` virtual webcam helper
-- [x] Dark-mode `eframe`/`egui` UI following `~/.config/omarchy/current/theme/colors.toml`
-- [x] GitHub Actions CI + release tarball packaging
-- [x] Android protocol spec & minimal Kotlin skeleton
-- [ ] Full Android Gradle app reusing `omarchy-connect-core` via `cargo-ndk` JNI bridge
-- [ ] Omarchy bar widget plugin (Quickshell) showing connected phone & battery level
-- [ ] Drag-and-drop file sending and XDG portal file picker inside `omarchy-connect` UI
-- [ ] Audio sink/source switching and MPRIS bidirectional media status
+Licensed under the [GNU General Public License v3.0](LICENSE).
