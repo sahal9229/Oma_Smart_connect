@@ -18,7 +18,7 @@ env:
 
 jobs:
   build-linux:
-    name: Build, Test & Package (${{ env.TARGET }})
+    name: Build, Test & Package (x86_64-unknown-linux-gnu)
     runs-on: ubuntu-latest
 
     steps:
