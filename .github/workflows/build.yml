@@ -1,0 +1,120 @@
+name: Build Smart Connect (Arch x86_64)
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+  CARGO_HOME: /tmp/cargo-home
+
+jobs:
+  build-arch:
+    name: Build, Test & Package (Arch x86_64)
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+
+    steps:
+      - name: Install Arch build and runtime dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git pkgconf rust \
+            avahi bluez dbus fuse3 glib2 glibc \
+            gst-libav gst-plugin-pipewire gst-plugins-bad gst-plugins-bad-libs \
+            gst-plugins-base-libs gst-plugins-good gst-plugins-ugly gstreamer \
+            gtk4 hicolor-icon-theme libadwaita libnice pango wl-clipboard \
+            python tar gzip
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: archlinux-x86_64
+          cache-on-failure: true
+
+      - name: Check toolchain versions
+        run: |
+          rustc --version
+          cargo --version
+          pkg-config --modversion gtk4 libadwaita-1 gstreamer-1.0
+
+      - name: Run cargo check
+        run: |
+          unset CFLAGS CXXFLAGS LDFLAGS
+          cargo check --workspace --locked
+
+      - name: Run unit and integration tests
+        run: |
+          unset CFLAGS CXXFLAGS LDFLAGS
+          cargo test --workspace --locked
+
+      - name: Build release binaries
+        run: |
+          unset CFLAGS CXXFLAGS LDFLAGS
+          cargo build --release --workspace --locked
+
+      - name: Package user-space bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKG_DIR="dist/smartconnect-linux-x86_64-user"
+          mkdir -p "${PKG_DIR}/bin" "${PKG_DIR}/packaging/systemd" "${PKG_DIR}/icons" "${PKG_DIR}/doc"
+
+          for bin in \
+            smartconnectd \
+            smartconnect-mirror \
+            smartconnect-crosscontrol \
+            smartconnect-display \
+            smartconnect-webcam \
+            smartconnect-files \
+            smartconnect-fex \
+            smartconnect-gui; do
+            install -Dm755 "target/release/${bin}" "${PKG_DIR}/bin/${bin}"
+          done
+
+          cp packaging/systemd/smartconnectd.service "${PKG_DIR}/packaging/systemd/"
+          cp packaging/dev.smartconnect.Linux.desktop "${PKG_DIR}/packaging/"
+          cp packaging/dev.smartconnect.Display.desktop "${PKG_DIR}/packaging/"
+          cp packaging/dev.smartconnect.Linux.svg "${PKG_DIR}/icons/"
+          if [ -d packaging/icons/hicolor ]; then
+            cp -a packaging/icons/hicolor "${PKG_DIR}/icons/"
+          fi
+          cp packaging/README.md "${PKG_DIR}/doc/README.md"
+          cp LICENSE "${PKG_DIR}/doc/LICENSE"
+          install -Dm755 scripts/install-user.sh "${PKG_DIR}/install-user.sh"
+
+          (
+            cd dist
+            tar -czf smartconnect-linux-x86_64-user.tar.gz smartconnect-linux-x86_64-user
+            sha256sum smartconnect-linux-x86_64-user.tar.gz > SHA256SUMS
+          )
+          ls -lh dist/
+
+      - name: Upload user-space release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartconnect-linux-x86_64-user
+          path: |
+            dist/smartconnect-linux-x86_64-user.tar.gz
+            dist/SHA256SUMS
+          retention-days: 30
+
+      - name: Publish GitHub Release on tag push
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/smartconnect-linux-x86_64-user.tar.gz
+            dist/SHA256SUMS
