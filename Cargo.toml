@@ -13,8 +13,6 @@ edition = "2021"
 license = "MIT"
 authors = ["sahal9229"]
 repository = "https://github.com/sahal9229/Oma_Smart_connect"
-homepage = "https://github.com/sahal9229/Oma_Smart_connect"
-description = "Native lightweight Smart Connect alternative for Omarchy (Arch Linux + Hyprland + Wayland)"
 
 [workspace.dependencies]
 omarchy-connect-core = { path = "crates/core" }
@@ -29,7 +27,6 @@ eframe = { version = "0.31", default-features = false, features = [
     "default_fonts",
     "wayland",
     "x11",
-    "clipboard",
 ] }
 hex = "0.4"
 mdns-sd = "0.11"
