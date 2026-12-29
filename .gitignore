@@ -1,0 +1,16 @@
+/target
+**/*.rs.bk
+*.swp
+*.swo
+.DS_Store
+.env
+*.pem
+*.key
+*.der
+*.part
+android/.gradle/
+android/local.properties
+android/app/build/
+android/build/
+android/.idea/
+dist/

@@ -1,0 +1,23 @@
+[Unit]
+Description=Omarchy Connect Background Daemon (mDNS + QUIC/mTLS + Wayland Clipboard)
+Documentation=https://github.com/sahal9229/Oma_Smart_connect
+After=network-online.target graphical-session.target
+Wants=network-online.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/omarchy-connectd run
+Restart=on-failure
+RestartSec=3
+PassEnvironment=WAYLAND_DISPLAY XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
+Environment=RUST_LOG=info,mdns_sd=warn,quinn=warn
+
+# Light hardening suitable for a desktop user daemon
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=%h/.config/omarchy-connect %h/.local/share/omarchy-connect %h/Downloads %t
+
+[Install]
+WantedBy=graphical-session.target default.target
