@@ -173,7 +173,23 @@ pub async fn watch_adapter(daemon: Arc<Daemon>) -> Result<()> {
     bail!("BlueZ adapter events stopped")
 }
 
+async fn wait_services_resolved(device: &bluer::Device, max_wait: Duration) -> Result<()> {
+    let deadline = Instant::now() + max_wait;
+    loop {
+        if device.is_services_resolved().await.unwrap_or(false) {
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            bail!("GATT services did not resolve within {}s", max_wait.as_secs());
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
 async fn write_invite(device: &bluer::Device, frame: &[u8]) -> Result<()> {
+    // BlueZ resolves GATT services asynchronously after connect() returns; wait first to avoid
+    // "GATT services have not been resolved for that Bluetooth device".
+    wait_services_resolved(device, Duration::from_secs(8)).await?;
     let service = 'found: {
         for s in device.services().await? {
             if s.uuid().await? == SVC_READYFOR {

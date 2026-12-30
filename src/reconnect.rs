@@ -155,44 +155,75 @@ async fn wait(daemon: &Daemon, delay: Duration, presence: &mut Presence) -> Wake
     }
 }
 
-/// Private IPv4 addresses on physical-looking interfaces, ordering wired USB NICs before Wi-Fi/LAN.
-/// Container bridges and VPN tunnels are skipped because the phone would try (and time out on) every listed IP.
+/// Private/overlay IPv4 addresses on reachable interfaces, ordered USB -> Wi-Fi/LAN ->
+/// mesh VPN (Tailscale, WireGuard, ZeroTier) -> Bluetooth PAN (`bnep*`).
+/// Container bridges and loopback are skipped because the phone would try (and time out on) them.
 pub fn detect_lan_ips() -> Result<Vec<IpAddr>> {
+    detect_lan_ips_with_config(&crate::network::NetworkConfig::load_default())
+}
+
+/// Like [`detect_lan_ips`], honoring an explicit [`crate::network::NetworkConfig`].
+pub fn detect_lan_ips_with_config(cfg: &crate::network::NetworkConfig) -> Result<Vec<IpAddr>> {
     let links = crate::usb::detect_usb_links();
     let raw: Vec<(String, IpAddr)> = if_addrs::get_if_addrs()?
         .into_iter()
         .filter_map(|i| match i.ip() {
-            IpAddr::V4(v4) if v4.is_private() => Some((i.name, IpAddr::V4(v4))),
+            IpAddr::V4(v4) if v4.is_private() || crate::network::is_cgnat_ipv4(v4) => Some((i.name, IpAddr::V4(v4))),
             _ => None,
         })
         .collect();
-    Ok(order_lan_ips(&raw, &links))
+    Ok(order_lan_ips_with_config(&raw, &links, cfg))
 }
 
-/// Pure testable ordering/filtering of interface IPv4 addresses: skips virtual interfaces and
-/// places USB NIC IPv4s first (in [`crate::usb::UsbLink`] priority order), followed by sorted Wi-Fi/LAN IPs.
+/// Backward-compatible helper keeping default virtual-interface filtering (no VPN / BT PAN).
 pub fn order_lan_ips(raw: &[(String, IpAddr)], usb_links: &[crate::usb::UsbLink]) -> Vec<IpAddr> {
-    const SKIP: &[&str] = &["lo", "docker", "br-", "veth", "virbr", "tun", "tap", "wg", "tailscale"];
+    let cfg = crate::network::NetworkConfig {
+        allow_vpn_interfaces: false,
+        allow_bluetooth_pan: false,
+        ..Default::default()
+    };
+    order_lan_ips_with_config(raw, usb_links, &cfg)
+}
+
+/// Pure testable ordering/filtering of interface IPv4 addresses:
+/// USB (`0`) -> Wi-Fi/Ethernet/Hotspot (`1`) -> mesh VPN/overlay (`2`) -> Bluetooth PAN (`3`),
+/// followed by configured `extra_advertise_ips`.
+pub fn order_lan_ips_with_config(
+    raw: &[(String, IpAddr)],
+    usb_links: &[crate::usb::UsbLink],
+    cfg: &crate::network::NetworkConfig,
+) -> Vec<IpAddr> {
     let mut usb = Vec::new();
-    let mut other = Vec::new();
+    let mut wifi = Vec::new();
+    let mut vpn = Vec::new();
+    let mut bt_pan = Vec::new();
     for (name, ip) in raw {
-        if SKIP.iter().any(|p| name.starts_with(p)) {
-            continue;
-        }
         let IpAddr::V4(v4) = *ip else { continue };
-        if !v4.is_private() {
+        let is_usb = usb_links.iter().any(|l| l.iface == *name || l.local_ip == v4);
+        if is_usb {
+            usb.push(*ip);
             continue;
         }
-        if usb_links.iter().any(|l| l.iface == *name || l.local_ip == v4) {
-            usb.push(*ip);
-        } else {
-            other.push(*ip);
+        if !crate::network::is_candidate_ipv4(name, v4, cfg) {
+            continue;
+        }
+        match crate::network::iface_priority(name, false) {
+            2 => vpn.push(*ip),
+            3 => bt_pan.push(*ip),
+            _ => wifi.push(*ip),
         }
     }
-    other.sort();
-    other.dedup();
+    wifi.sort();
+    vpn.sort();
+    bt_pan.sort();
     let mut out = Vec::new();
-    for ip in usb.into_iter().chain(other) {
+    for ip in usb
+        .into_iter()
+        .chain(wifi)
+        .chain(vpn)
+        .chain(bt_pan)
+        .chain(cfg.extra_advertise_ips.iter().copied())
+    {
         if !out.contains(&ip) {
             out.push(ip);
         }
@@ -273,7 +304,8 @@ pub async fn watch_system(daemon: Arc<Daemon>, refresh_ips: bool) {
     use std::os::fd::AsRawFd;
     let mut last_clocks = clocks();
     daemon.apply_usb_links(crate::usb::detect_usb_links());
-    let mut last_ips = detect_lan_ips().unwrap_or_default();
+    let net_cfg = daemon.network_config();
+    let mut last_ips = detect_lan_ips_with_config(&net_cfg).unwrap_or_default();
     let mut netlink = open_addr_netlink().ok();
     let mut tick = tokio::time::interval(if netlink.is_some() { SUSPEND_CHECK_EVERY } else { WATCH_EVERY });
     tick.tick().await;
@@ -333,7 +365,7 @@ pub async fn watch_system(daemon: Arc<Daemon>, refresh_ips: bool) {
             usb_neighbor_retries = usb_neighbor_retries.saturating_sub(1);
             usb_neighbor_deadline = (usb_neighbor_retries > 0).then(|| Instant::now() + Duration::from_millis(500));
         }
-        let Ok(ips) = detect_lan_ips() else { continue };
+        let Ok(ips) = detect_lan_ips_with_config(&net_cfg) else { continue };
         let ips_changed = ips != last_ips;
         if !ips_changed && !usb_change.changed {
             continue;
@@ -424,6 +456,44 @@ mod tests {
             vec![
                 "192.168.201.162".parse::<IpAddr>().unwrap(),
                 "10.60.248.150".parse::<IpAddr>().unwrap(),
+            ]
+        );
+    }
+
+    #[test]
+    fn overlay_vpn_and_bt_pan_order_after_usb_and_wifi() {
+        let link = crate::usb::UsbLink {
+            iface: "enp4s0f3u2".into(),
+            local_ip: std::net::Ipv4Addr::new(192, 168, 201, 162),
+            prefix_len: 24,
+            gateway_ip: None,
+            neighbor_ip: Some(std::net::Ipv4Addr::new(192, 168, 201, 161)),
+            driver: Some("cdc_ncm".into()),
+            vendor_id: Some(crate::usb::VID_MOTOROLA),
+            speed_mbps: Some(480),
+            carrier: true,
+        };
+        let raw = vec![
+            ("bnep0".into(), "192.168.44.2".parse().unwrap()),
+            ("tailscale0".into(), "100.88.10.5".parse().unwrap()),
+            ("wg0".into(), "10.8.0.2".parse().unwrap()),
+            ("wlan0".into(), "192.168.1.20".parse().unwrap()),
+            ("enp4s0f3u2".into(), "192.168.201.162".parse().unwrap()),
+            ("docker0".into(), "172.17.0.1".parse().unwrap()),
+        ];
+        let cfg = crate::network::NetworkConfig {
+            extra_advertise_ips: vec!["203.0.113.9".parse().unwrap()],
+            ..Default::default()
+        };
+        assert_eq!(
+            order_lan_ips_with_config(&raw, &[link], &cfg),
+            vec![
+                "192.168.201.162".parse::<IpAddr>().unwrap(),
+                "192.168.1.20".parse::<IpAddr>().unwrap(),
+                "10.8.0.2".parse::<IpAddr>().unwrap(),
+                "100.88.10.5".parse::<IpAddr>().unwrap(),
+                "192.168.44.2".parse::<IpAddr>().unwrap(),
+                "203.0.113.9".parse::<IpAddr>().unwrap(),
             ]
         );
     }

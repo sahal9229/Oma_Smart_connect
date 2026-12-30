@@ -25,6 +25,19 @@ struct Args {
     /// LAN address(es) to put in the QR's `wifi` policy; auto-detected when omitted.
     #[arg(long)]
     ip: Vec<IpAddr>,
+    /// Disable mesh VPN / overlay interface inclusion (`tailscale*`, `wg*`, `zt*`, `tun*`, `tap*`).
+    #[arg(long)]
+    no_vpn: bool,
+    /// Disable Bluetooth PAN (`bnep*`) fallback interface inclusion.
+    #[arg(long)]
+    no_bt_pan: bool,
+    /// Extra local/forwarded IPv4 address(es) to append to invite `wifi` policies (repeatable).
+    #[arg(long, value_name = "IP")]
+    extra_ip: Vec<IpAddr>,
+    /// Direct remote phone `/readyfor/mdns` endpoint(s) (e.g. `100.64.0.42:52020`) for VPN/internet
+    /// connections without mDNS (repeatable; also configurable in `~/.config/smartconnect-linux/network.json`).
+    #[arg(long, value_name = "IP:PORT")]
+    peer: Vec<std::net::SocketAddr>,
     /// Name shown on the phone; defaults to the hostname.
     #[arg(long)]
     name: Option<String>,
@@ -127,10 +140,20 @@ async fn async_main() -> Result<()> {
         "identity ready"
     );
 
+    let network_cfg = smartconnect::network::NetworkConfig::load_default().with_cli_overrides(
+        args.no_vpn,
+        args.no_bt_pan,
+        &args.extra_ip,
+        &args.peer,
+    );
     let refresh_ips = args.ip.is_empty();
-    let ips = if refresh_ips { smartconnect::reconnect::detect_lan_ips()? } else { args.ip };
+    let ips = if refresh_ips {
+        smartconnect::reconnect::detect_lan_ips_with_config(&network_cfg)?
+    } else {
+        args.ip
+    };
     if ips.is_empty() {
-        info!("no active LAN or USB IPv4 address yet; waiting for Wi-Fi or USB cable");
+        info!("no active LAN, USB, VPN, or Bluetooth PAN IPv4 address yet; waiting for a network link");
     }
 
     let acceptor = server::tls_acceptor(&identity)?;
@@ -163,6 +186,7 @@ async fn async_main() -> Result<()> {
         state_dir.join("sessions"),
         ble_address,
     ));
+    daemon.set_network_config(network_cfg);
     daemon.set_ble_wake(!args.no_ble_wake);
     // Clipboard images to the phone are served over fex on this same port and certificate.
     daemon.clipboard.set_fex_endpoint(args.port, daemon.identity.fp_hex());

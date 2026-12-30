@@ -98,6 +98,8 @@ pub struct Daemon {
     ips: Mutex<Vec<IpAddr>>,
     /// Active Linux USB NCM/RNDIS links (`detect_usb_links`), kept separate from persisted Wi-Fi state.
     usb_links: Mutex<Vec<crate::usb::UsbLink>>,
+    /// Overlay/VPN, Bluetooth PAN, extra advertised IPs, and direct peer endpoints (no-mDNS fallback).
+    network: Mutex<crate::network::NetworkConfig>,
     pub token_ttl: Duration,
     pub qr: QrOutput,
     pub session_dir: PathBuf,
@@ -168,6 +170,7 @@ impl Daemon {
             ws_port,
             ips: Mutex::new(ips),
             usb_links: Mutex::new(Vec::new()),
+            network: Mutex::new(crate::network::NetworkConfig::default()),
             token_ttl,
             qr,
             session_dir,
@@ -558,6 +561,14 @@ impl Daemon {
         self.ble_wake.load(Ordering::SeqCst)
     }
 
+    pub fn set_network_config(&self, cfg: crate::network::NetworkConfig) {
+        *self.network.lock().unwrap() = cfg;
+    }
+
+    pub fn network_config(&self) -> crate::network::NetworkConfig {
+        self.network.lock().unwrap().clone()
+    }
+
     /// The paired phone's last known LAN address (Wi-Fi preferred when USB isn't active).
     pub fn phone_ip(&self) -> Option<IpAddr> {
         self.usb_phone_ip.lock().unwrap().or_else(|| *self.phone_ip.lock().unwrap())
@@ -581,6 +592,12 @@ impl Daemon {
             }
         }
         if let Some(ip) = *self.phone_ip.lock().unwrap() {
+            if !out.iter().any(|(_, existing)| *existing == ip) {
+                out.push((Transport::Wifi, ip));
+            }
+        }
+        for ep in self.network.lock().unwrap().direct_peer_endpoints.iter() {
+            let ip = ep.ip();
             if !out.iter().any(|(_, existing)| *existing == ip) {
                 out.push((Transport::Wifi, ip));
             }
@@ -664,7 +681,31 @@ impl Daemon {
     }
 
     pub fn known_wifi_endpoints(&self) -> Vec<(String, SocketAddr)> {
-        self.phone_mdns.lock().unwrap().iter().map(|(p, a)| (p.clone(), *a)).collect()
+        let mut out: Vec<(String, SocketAddr)> = self
+            .phone_mdns
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(p, a)| (p.clone(), *a))
+            .collect();
+        let direct = self.network.lock().unwrap().direct_peer_endpoints.clone();
+        if !direct.is_empty() {
+            let paired_ids: Vec<String> = self
+                .pairing
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|(k, _)| k.clone())
+                .collect();
+            for phone in paired_ids {
+                for addr in &direct {
+                    if !out.iter().any(|(p, a)| p == &phone && a == addr) {
+                        out.push((phone.clone(), *addr));
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// Known `/readyfor/mdns` endpoints, ordered USB first then persisted Wi-Fi.

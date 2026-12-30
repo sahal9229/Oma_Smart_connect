@@ -12,6 +12,7 @@ pub mod helpers;
 pub mod hotspot;
 pub mod identity;
 pub mod invite;
+pub mod network;
 pub mod notifications;
 pub mod pairing;
 pub mod pc_lock;

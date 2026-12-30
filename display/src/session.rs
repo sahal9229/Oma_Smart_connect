@@ -550,6 +550,8 @@ struct Stream {
     size: gst::Element,
     /// Frames are converted and scaled on the GPU (`size` caps are VA memory).
     va: bool,
+    /// Pixel format expected by the chosen H.264 encoder (`NV12` for VA/x264, `I420` for openh264).
+    fmt: &'static str,
     /// The audio branch's mute switch (`None`: no audio is sent).
     audio: Option<gst::Element>,
 }
@@ -559,15 +561,24 @@ fn pick_encoder(o: &Opts) -> String {
     // key-int-max=30: a keyframe at least every 0.5–1 s (30–60 fps), so the phone recovers quickly.
     if !o.force_x264 && gst::ElementFactory::find("vah264enc").is_some() {
         format!("vah264enc key-int-max=30 b-frames=0 rate-control=cbr bitrate={kbps} target-usage=7")
+    } else if gst::ElementFactory::find("x264enc").is_some() {
+        format!("x264enc tune=zerolatency speed-preset=ultrafast key-int-max=30 bitrate={kbps}")
+    } else if gst::ElementFactory::find("openh264enc").is_some() {
+        let bps = u64::from(kbps).saturating_mul(1000).min(u64::from(u32::MAX));
+        format!("openh264enc rate-control=bitrate complexity=low gop-size=30 bitrate={bps}")
     } else {
         format!("x264enc tune=zerolatency speed-preset=ultrafast key-int-max=30 bitrate={kbps}")
     }
 }
 
-/// The encoder's input: NV12 at the stream size, in VA (GPU) memory when `va`.
-fn size_caps(w: u32, h: u32, va: bool) -> gst::Caps {
+fn encoder_input_format(enc: &str) -> &'static str {
+    if enc.starts_with("openh264enc") { "I420" } else { "NV12" }
+}
+
+/// The encoder's input: NV12 (or I420 for openh264) at the stream size, in VA (GPU) memory when `va`.
+fn size_caps(w: u32, h: u32, fmt: &str, va: bool) -> gst::Caps {
     let caps = gst::Caps::builder("video/x-raw")
-        .field("format", "NV12")
+        .field("format", fmt)
         .field("width", w as i32)
         .field("height", h as i32)
         .field("pixel-aspect-ratio", gst::Fraction::new(1, 1));
@@ -619,13 +630,14 @@ impl Stream {
         // drop-only: frames above the cap are dropped as they come, none are held back or added.
         let fps = cfg.opts.fps;
         let (convert, va) = convert_description(&enc);
+        let fmt = encoder_input_format(&enc);
         let feature = if va { "(memory:VAMemory)" } else { "" };
         // The one-frame leaky queue lets the encoder work in its own thread while the next frame is
         // converted, and drops a stale frame rather than letting a backlog build up.
         let desc = format!(
             "queue name=head max-size-buffers=2 leaky=downstream ! videorate drop-only=true max-rate={fps} \
              ! {convert} \
-             ! capsfilter name=size caps=\"video/x-raw{feature},format=NV12,width={w},height={h},pixel-aspect-ratio=1/1\" \
+             ! capsfilter name=size caps=\"video/x-raw{feature},format={fmt},width={w},height={h},pixel-aspect-ratio=1/1\" \
              ! queue max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream \
              ! {enc} ! video/x-h264,profile={profile} ! h264parse config-interval=-1 \
              ! rtph264pay config-interval=-1 aggregate-mode=zero-latency pt={pt} \
@@ -738,7 +750,7 @@ impl Stream {
             }
         });
 
-        let mut st = Stream { pipeline, webrtc, head, srcbin: None, size, va, audio: audio_vol };
+        let mut st = Stream { pipeline, webrtc, head, srcbin: None, size, va, fmt, audio: audio_vol };
         st.attach_source(cfg.src_desc)?;
         let (pipeline, webrtc) = (st.pipeline.clone(), st.webrtc.clone());
         pipeline.set_state(gst::State::Ready)?;
@@ -825,7 +837,7 @@ impl Stream {
 
     fn resize(&self, (w, h): (u32, u32)) {
         println!("stream size → {w}x{h}");
-        self.size.set_property("caps", size_caps(w, h, self.va));
+        self.size.set_property("caps", size_caps(w, h, self.fmt, self.va));
     }
 
     /// Mutes/unmutes the audio branch. False when no audio is being sent.
