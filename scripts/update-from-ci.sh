@@ -35,9 +35,9 @@ sha256sum -c SHA256SUMS
 tar -xzf smartconnect-linux-x86_64-user.tar.gz
 
 GUI_WAS_RUNNING=0
-if pgrep -x smartconnect-gui >/dev/null 2>&1; then
+if pgrep -f '(^|/)smartconnect-gui( |$)' >/dev/null 2>&1; then
   GUI_WAS_RUNNING=1
-  pkill -TERM -x smartconnect-gui || true
+  pkill -TERM -f '(^|/)smartconnect-gui( |$)' || true
   sleep 1
 fi
 
